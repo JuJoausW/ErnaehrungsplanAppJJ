@@ -67,6 +67,7 @@ nav a[aria-current]{color:var(--aktion);font-weight:700}
 .tag .slot{display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--rand);min-height:56px}
 .tag .slot a{flex:1;min-width:0;text-decoration:none;padding:.5rem 0;line-height:1.3}
 .tag .slot a small{display:block;color:var(--leise);font-size:.82rem}
+.wer{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;padding-bottom:.75rem}.wer select{min-height:44px}
 .tag .teller{--g:42px}
 
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}

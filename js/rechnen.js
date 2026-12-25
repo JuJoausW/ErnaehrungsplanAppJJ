@@ -4,7 +4,7 @@ export const NW = [
   ['kcal', 'Kalorien', 'kcal', 0], ['e', 'Eiweiß', 'g', 0], ['kh', 'Kohlenhydrate', 'g', 0], ['z', 'davon Zucker', 'g', 0],
   ['f', 'Fett', 'g', 0], ['gf', 'davon gesättigt', 'g', 1], ['b', 'Ballaststoffe', 'g', 1], ['s', 'Salz', 'g', 1],
 ];
-export const SLOTS = { kalt: 0.36, abend: 0.48, snack: 0.16 };
+export const SLOTS = { abend: 0.75, snack: 0.25 };
 export const PERSONEN = ['frau', 'mann'];
 const TAG = 864e5;
 
@@ -44,7 +44,7 @@ const stufe = (g, f) => {
 // Rechnet ein Rezept auf den Bedarf beider Personen um. soll = {frau: kcal, mann: kcal}
 export function portion(r, soll, lm) {
   const basis = naehr(r.zutaten, lm).kcal || 1, summe = soll.frau + soll.mann;
-  const f = Math.min(1.8, Math.max(0.5, summe / basis));
+  const f = Math.min(1.8, Math.max(0.2, summe / basis));
   const zutaten = r.zutaten.map(([k, g]) => [k, stufe(g * f, lm[k])]);
   const gesamt = naehr(zutaten, lm), pro = {}, anteil = {};
   for (const p of PERSONEN) { anteil[p] = soll[p] / summe; pro[p] = plus(nullNW(), gesamt, anteil[p]); }
@@ -56,7 +56,9 @@ export function verboten(text, regeln = AUSSCHLUESSE) {
   for (const r of regeln) {
     let u = t; for (const a of r.ausser || []) u = u.replaceAll(a, '');
     const w = r.wort.toLowerCase();
-    if (u.includes(w)) return r.wort;
+    // sehr kurze Wörter nur am Wortanfang, sonst träfe „ente“ auch „Kuchenteig“
+    const i = w.length <= 4 ? u.search(new RegExp('(^|[^a-zäöüß])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : u.indexOf(w);
+    if (i >= 0) return r.wort;
   }
   return null;
 }
@@ -68,7 +70,7 @@ const zufall = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 export function wochenVorschlag(woche, seed, rezepte, fav, vorwoche = [], lm = LEBENSMITTEL) {
   const rnd = zufall(woche + '#' + seed), slots = {}, tag = Array(7).fill(0);
   const ballast = r => naehr(r.zutaten, lm).b;
-  for (const art of ['abend', 'kalt', 'snack']) {
+  for (const art of ['abend', 'snack']) {
     const topf = rezepte.filter(r => r.art === art)
       .map(r => ({ r, p: rnd() * (fav[r.id] ? 0.45 : 1) + (vorwoche.includes(r.id) ? 1 : 0) }))
       .sort((a, b) => a.p - b.p || (a.r.id < b.r.id ? -1 : 1)).map(x => x.r);
