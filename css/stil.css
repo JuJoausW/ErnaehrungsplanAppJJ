@@ -4,6 +4,7 @@
 @media(prefers-color-scheme:dark){:root{--tuch:#075E61;--tuch2:#2CC9C3;--grund:#082326;--porzellan:#0F3236;--rand:#245054;--tinte:#E3F4F3;--leise:#9FC3C3;--aktion:#4FD6D0;--aufaktion:#052123;
 --eiweiss:#2CBDB9;--fett:#F07A67;--ballast:#6DBB7A;--spur:#1D4549;--warn:#44370F;--warntinte:#FFE6A6;--rot:#FF9C8D;--teller:#DDEEED;color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--grund);color:var(--tinte);font:400 1rem/1.5 Bricolage,system-ui,sans-serif;overflow-wrap:break-word}
 h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}ul,ol{padding:0;list-style:none}

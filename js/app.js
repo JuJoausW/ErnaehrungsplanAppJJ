@@ -5,7 +5,7 @@ import { docs, status, cloud, start, setze, dokument, anmelden, abmelden } from 
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dialog');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const de = (n, k = 0) => (Object.is(n, -0) ? 0 : n).toLocaleString('de-DE', { minimumFractionDigits: k, maximumFractionDigits: k });
-const zahl = s => { const n = parseFloat(String(s).replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+const zahl = s => { let t = String(s).trim().replace(/\s/g, ''); if (/^-?\d{1,3}(\.\d{3})+(,\d+)?(\D.*)?$/.test(t)) t = t.replace(/\./g, ''); const n = parseFloat(t.replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
 const TAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const datum = (t, o = { day: 'numeric', month: 'long' }) => R.vonIso(t).toLocaleDateString('de-DE', o);
 const ART = { abend: 'Abendessen', snack: 'Snack' }, TYP = { veg: 'vegetarisch', fisch: 'mit Fisch', fleisch: 'mit Fleisch' };
@@ -239,10 +239,11 @@ function sMehr() {
     (cloud ? '' : `<section class="warn ganz"><h2>Noch keine gemeinsame Speicherung</h2><p>Trage die Firebase-Werte in config.js ein, damit Änderungen auf allen Geräten erscheinen. Die Anleitung steht in LIESMICH.md. Was du hier schon eingetragen hast, wird beim ersten Anmelden übernommen.</p></section>`) +
     R.PERSONEN.map(p => { const P = person(p), z = R.basisZiel(P, gewichte(p)), bmr = R.grundumsatz(P, R.letztesGewicht(gewichte(p))?.kg); return `<form class="karte stapel" data-form="person" data-p="${p}"><h2>${name(p)}: ${de(z)} kcal am Tag</h2>
       ${feld(P, 'name', 'Name', 'maxlength="30"')}<label class="feld">Kalorienbedarf<select name="modus">${opt('fix', P.modus, 'Feste Zahl')}${opt('rechnen', P.modus, 'Aus Körperdaten berechnen')}</select></label>
-      <div class="felder">${feld(P, 'fix', 'Feste Zahl (kcal)')}${feld(P, 'anpassung', 'Korrektur (kcal)', 'inputmode="text"')}</div>
-      <details ${P.modus === 'rechnen' ? 'open' : ''}><summary>Körperdaten für die Berechnung</summary><div class="stapel"><div class="felder">${feld(P, 'alter', 'Alter')}${feld(P, 'groesse', 'Größe (cm)')}${feld(P, 'defizit', 'Abzug fürs Abnehmen')}</div>
+      <p class="klein leise" data-zeige="fix" ${P.modus === 'rechnen' ? 'hidden' : ''}>Die App nimmt genau diese Zahl. Körperdaten werden dafür nicht gebraucht.</p><p class="klein leise" data-zeige="rechnen" ${P.modus === 'rechnen' ? '' : 'hidden'}>Die App rechnet aus Alter, Größe, Aktivität und dem letzten Gewicht. Eine feste Zahl gilt nur, wenn du oben „Feste Zahl“ wählst.</p>
+      <div class="felder"><div data-zeige="fix" ${P.modus === 'rechnen' ? 'hidden' : ''}>${feld({ ...P, fix: einst().personen?.[p]?.fix ?? z }, 'fix', 'Feste Zahl (kcal)')}</div>${feld(P, 'anpassung', 'Korrektur (kcal)', 'inputmode="text"')}</div>
+      <div data-zeige="rechnen" ${P.modus === 'rechnen' ? '' : 'hidden'}><div class="stapel"><h3>Körperdaten</h3><div class="felder">${feld(P, 'alter', 'Alter')}${feld(P, 'groesse', 'Größe (cm)')}${feld(P, 'defizit', 'Abzug fürs Abnehmen')}</div>
       <label class="feld">Aktivität<select name="pal">${[[1.3, 'Sehr wenig'], [1.4, 'Wenig, meist sitzend'], [1.6, 'Mittel, etwas Bewegung'], [1.8, 'Viel, meist auf den Beinen']].map(([v, t]) => opt(v, P.pal, t)).join('')}</select></label>
-      <p class="klein leise">${bmr ? `Grundumsatz ${de(bmr)} kcal (Mifflin-St.-Jeor) mal ${de(P.pal, 1)}${P.schwanger ? '' : `, minus ${de(P.defizit)} kcal`}. Das Gewicht kommt vom letzten Wiegen.` : 'Es fehlt noch ein Gewicht, Alter oder Größe. Bis dahin gilt die feste Zahl.'}</p></div></details>
+      <p class="klein leise">${bmr ? `Grundumsatz ${de(bmr)} kcal (Mifflin-St.-Jeor) mal ${de(P.pal, 1)}${P.schwanger ? '' : `, minus ${de(P.defizit)} kcal`}. Das Gewicht kommt vom letzten Wiegen.` : 'Es fehlt noch ein Gewicht, Alter oder Größe. Bis dahin rechnet die App mit der festen Zahl.'}</p></div></div>
       ${feld(P, 'frei', 'Frei für ungeplantes Essen, z. B. Mittagessen (kcal)', `inputmode="numeric" placeholder="automatisch: ${de(frei(p, heute()))}"`)}
       ${hak(P, 'keinFisch', 'Isst keinen Fisch und bekommt dann ein eigenes Gericht')}
       ${feld(P, 'wochenziel', 'Gewünschte Abnahme (kg pro Woche)')}
@@ -413,6 +414,7 @@ document.addEventListener('input', e => { if (e.target.id === 'suche') { flt.q =
 document.addEventListener('change', e => { const c = e.target; if (c.matches('[data-wahl]')) { c.checked ? auswahl.add(c.dataset.wahl) : auswahl.delete(c.dataset.wahl); $('#wahlzahl').textContent = `${auswahl.size} ausgewählt`; $('#wahlweg').disabled = !auswahl.size; return; }
   if (c.matches('select[data-wer]')) { const m = R.montag(c.dataset.t); setze(wochenId(m), ['da', `${R.tageZwischen(m, c.dataset.t)}_${c.dataset.wer}`], c.value || undefined); c.blur(); zeichne(); return hinweis('Mengen und Einkaufsliste angepasst'); }
   if (c.matches('input[data-k]')) return setze('einkauf-' + c.dataset.m, ['ok', c.dataset.k], c.checked || undefined);
+  if (c.matches('form[data-form=person] [name=modus]')) { c.form.querySelectorAll('[data-zeige]').forEach(x => { x.hidden = x.dataset.zeige !== c.value; }); return; }
   if (c.closest('#rezeptform')) { leseEntwurf(); const t = document.createElement('div'); t.innerHTML = sNeu(entwurf.key === 'neu' ? undefined : entwurf.key); $('#vorschau').innerHTML = t.querySelector('#vorschau').innerHTML; } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 start(datenNeu); if (!status.bereit) zeichne();
