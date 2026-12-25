@@ -42,13 +42,14 @@ const stufe = (g, f) => {
   return g < 20 ? Math.max(1, Math.round(g)) : Math.round(g / 5) * 5;
 };
 // Rechnet ein Rezept auf den Bedarf beider Personen um. soll = {frau: kcal, mann: kcal}
-export function portion(r, soll, lm) {
+// mehr: Vielfaches der Menge, wenn über die Esser hinaus gekocht wird (Vorrat, Gäste)
+export function portion(r, soll, lm, mehr = 1) {
   const basis = naehr(r.zutaten, lm).kcal || 1, summe = soll.frau + soll.mann;
-  const f = Math.min(1.8, Math.max(0.2, summe / basis));
+  const f = Math.min(1.8, Math.max(0.2, summe / basis)) * mehr;
   const zutaten = r.zutaten.map(([k, g]) => [k, stufe(g * f, lm[k])]);
   const gesamt = naehr(zutaten, lm), pro = {}, anteil = {};
-  for (const p of PERSONEN) { anteil[p] = soll[p] / summe; pro[p] = plus(nullNW(), gesamt, anteil[p]); }
-  return { zutaten, gesamt, pro, anteil };
+  for (const p of PERSONEN) { anteil[p] = soll[p] / summe; pro[p] = plus(nullNW(), gesamt, anteil[p] / mehr); }
+  return { zutaten, gesamt, pro, anteil, mehr, skala: f };
 }
 
 export function verboten(text, regeln = AUSSCHLUESSE) {

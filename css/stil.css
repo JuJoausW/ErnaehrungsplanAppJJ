@@ -68,6 +68,7 @@ nav a[aria-current]{color:var(--aktion);font-weight:700}
 .tag .slot{display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--rand);min-height:56px}
 .tag .slot a{flex:1;min-width:0;text-decoration:none;padding:.5rem 0;line-height:1.3}
 .tag .slot a small{display:block;color:var(--leise);font-size:.82rem}
+.stufen{flex-wrap:nowrap;gap:.6rem}.stufen strong{min-width:2ch;text-align:center;font-size:1.25rem}.stufen .knopf{font-size:1.4rem;line-height:1}
 .listen{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
 .kreuz{width:26px;height:26px;flex:none;accent-color:var(--aktion)}label.mahl{cursor:pointer}
 .leiste{position:sticky;bottom:calc(4.9rem + env(safe-area-inset-bottom));z-index:4;background:var(--porzellan);border:2px solid var(--tuch2);border-radius:16px;padding:.6rem .8rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.leiste .fuell{flex:1;font-weight:650}
