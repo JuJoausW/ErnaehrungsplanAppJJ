@@ -54,7 +54,7 @@ export function portion(r, soll, lm) {
 export function verboten(text, regeln = AUSSCHLUESSE) {
   let t = text.toLowerCase();
   for (const r of regeln) {
-    let u = t; for (const a of r.ausser || []) u = u.replaceAll(a, '');
+    let u = t; for (const a of r.ausser || []) u = u.replaceAll(a.toLowerCase(), '');
     const w = r.wort.toLowerCase();
     // sehr kurze Wörter nur am Wortanfang, sonst träfe „ente“ auch „Kuchenteig“
     const i = w.length <= 4 ? u.search(new RegExp('(^|[^a-zäöüß])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : u.indexOf(w);

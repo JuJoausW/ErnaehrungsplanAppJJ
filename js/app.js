@@ -20,7 +20,11 @@ const einst = () => docs.einstellungen || {};
 const person = p => ({ ...STANDARD[p], ...(einst().personen?.[p] || {}) });
 const gewichte = p => docs.gewicht?.[p] || {};
 const lm = () => ({ ...R.LEBENSMITTEL, ...(docs.lebensmittel || {}) });
-const regeln = () => einst().ausschluss || R.AUSSCHLUESSE;
+// Ältere Einträge sind klein gespeichert und werden groß angezeigt. Ab dem ersten Speichern bleibt die eingegebene Schreibweise.
+const gross = s => s.replace(/(^|\s)([a-zäöü])/g, (_, a, b) => a + b.toUpperCase());
+const grossListe = l => l.map(r => ({ ...r, wort: gross(r.wort), ...(r.ausser ? { ausser: r.ausser.map(gross) } : {}) }));
+const schreibweise = l => einst().ausschlussWieEingegeben ? l : grossListe(l);
+const regeln = () => schreibweise(einst().ausschluss || R.AUSSCHLUESSE);
 const fav = () => einst().favoriten || {};
 const weg = () => einst().geloescht || {};
 const katalog = () => {
@@ -30,7 +34,7 @@ const katalog = () => {
 const alleRezepte = () => katalog().filter(r => !weg()[r.id]);
 const rezept = id => katalog().find(r => r.id === id); // auch gelöschte, damit vergangene Tage vollständig bleiben
 // Was eine Person nicht isst: gemeinsame Liste, eigene Liste und auf Wunsch Fisch
-const eigeneRegeln = p => einst().ausschlussPerson?.[p] || [];
+const eigeneRegeln = p => schreibweise(einst().ausschlussPerson?.[p] || []);
 const wortKonflikt = (p, r) => R.verboten(R.rezeptText(r, lm()), [...regeln(), ...eigeneRegeln(p)]) || (r.roh && person(p).schwanger ? 'rohe tierische Zutaten' : null);
 const konflikt = (p, r) => wortKonflikt(p, r) || (r.typ === 'fisch' && person(p).keinFisch ? 'Fisch' : null);
 const konfliktText = r => { const k = R.PERSONEN.map(p => [p, konflikt(p, r)]).filter(x => x[1]); return !k.length ? '' : k.length === R.PERSONEN.length && k.every(x => x[1] === k[0][1]) ? `Enthält „${esc(k[0][1])}“, wird nicht vorgeschlagen` : k.map(([p, w]) => `Nichts für ${name(p)}: ${esc(w)}`).join('<br>'); };
@@ -227,7 +231,7 @@ function sGewicht() {
     ${e.length ? `<details><summary>Alle Einträge</summary><ul class="liste">${e.map(([d, k]) => `<li class="zeile"><span class="fuell">${datum(d, { day: 'numeric', month: 'long', year: 'numeric' })}</span><span class="zahl">${de(k, 1)} kg</span><button class="text" data-a="gewichtWeg" data-p="${p}" data-t="${d}">Löschen</button></li>`).join('')}</ul></details>` : ''}</section>`; }).join(''), 'zwei');
 }
 const regelText = l => l.map(r => r.wort + (r.ausser?.length ? ' außer ' + r.ausser.join(', ') : '')).join('\n');
-const regelListe = t => t.split('\n').map(z => { const [w, a] = z.split(/\s+außer\s+/i); return { wort: w.trim().toLowerCase(), ...(a ? { ausser: a.split(',').map(x => x.trim().toLowerCase()).filter(Boolean) } : {}) }; }).filter(r => r.wort);
+const regelListe = t => t.split('\n').map(z => { const [w, a] = z.split(/\s+außer\s+/i); return { wort: w.trim(), ...(a ? { ausser: a.split(',').map(x => x.trim()).filter(Boolean) } : {}) }; }).filter(r => r.wort);
 function sMehr() {
   const feld = (P, n, t, extra = '') => `<label class="feld">${t}<input name="${n}" value="${esc(typeof P[n] === 'number' ? String(P[n]).replace('.', ',') : P[n] ?? '')}" ${extra || 'inputmode="decimal"'}></label>`;
   const opt = (v, a, t) => `<option value="${v}" ${v === a ? 'selected' : ''}>${t}</option>`, hak = (P, n, t) => `<label class="haken schalter"><input type="checkbox" name="${n}" ${P[n] ? 'checked' : ''}><span>${t}</span></label>`;
@@ -373,8 +377,9 @@ export function importiere(j) {
   }
   for (const [k, t] of Object.entries(d.einstellungen?.tipps || {})) if (idOk(k)) setze('einstellungen', ['tipps', k], String(t));
   if (d.einstellungen?.einkaufshinweis) setze('einstellungen', ['einkaufshinweis'], String(d.einstellungen.einkaufshinweis));
-  for (const p of R.PERSONEN) if (d.einstellungen?.ausschlussPerson?.[p]) setze('einstellungen', ['ausschlussPerson', p], d.einstellungen.ausschlussPerson[p]);
-  if (d.einstellungen?.ausschluss) setze('einstellungen', ['ausschluss'], d.einstellungen.ausschluss);
+  const wieDatei = d.einstellungen?.ausschlussWieEingegeben ? l => l : grossListe;
+  for (const p of R.PERSONEN) if (d.einstellungen?.ausschlussPerson?.[p]) setze('einstellungen', ['ausschlussPerson', p], wieDatei(d.einstellungen.ausschlussPerson[p]));
+  if (d.einstellungen?.ausschluss) setze('einstellungen', ['ausschluss'], wieDatei(d.einstellungen.ausschluss));
   for (const k of Object.keys(d.einstellungen?.favoriten || {})) if (idOk(k)) setze('einstellungen', ['favoriten', k], true);
   for (const k of Object.keys(d.einstellungen?.geloescht || {})) if (idOk(k)) setze('einstellungen', ['geloescht', k], true);
   for (const k in d) if (/^(woche|einkauf)-\d{4}-\d\d-\d\d$/.test(k) && d[k] && typeof d[k] === 'object') dokument(k, d[k]);
@@ -393,7 +398,7 @@ const F = {
     const g = { fix: [1200, 5000], anpassung: [-1000, 1000], alter: [18, 110], groesse: [120, 230], defizit: [0, 700], wochenziel: [0, 1], frei: [0, 2000], sportanteil: [0, 100], zuschlag: [0, 700] }, txt = { fix: 'Feste Zahl', anpassung: 'Korrektur', alter: 'Alter', groesse: 'Größe', defizit: 'Abzug', wochenziel: 'Abnahme pro Woche', sportanteil: 'Sportanteil', frei: 'Freie Kalorien', zuschlag: 'Zuschlag' };
     for (const k in g) { if (!d.has(k)) continue; if (!d.get(k).trim()) { delete o[k]; continue; } const n = zahl(d.get(k).replace('−', '-')); if (!(n >= g[k][0] && n <= g[k][1])) return hinweis(`${txt[k]}: bitte ${de(g[k][0])} bis ${de(g[k][1])}`); o[k] = n; }
     if (STANDARD[p].geschlecht === 'w') o.schwanger = !!d.get('schwanger'); setze('einstellungen', ['personen', p], o); fertig(); hinweis('Gespeichert'); },
-  ausschluss: (f, d) => { setze('einstellungen', ['ausschluss'], regelListe(d.get('t'))); for (const p of R.PERSONEN) setze('einstellungen', ['ausschlussPerson', p], regelListe(d.get('t_' + p))); fertig();
+  ausschluss: (f, d) => { setze('einstellungen', ['ausschlussWieEingegeben'], true); setze('einstellungen', ['ausschluss'], regelListe(d.get('t'))); for (const p of R.PERSONEN) setze('einstellungen', ['ausschlussPerson', p], regelListe(d.get('t_' + p))); fertig();
     const m0 = R.montag(heute()); let n = 0; for (const m of [m0, R.plusTage(m0, 7)]) for (let i = 0; i < 7; i++) { const t = R.plusTage(m, i); if (t >= heute()) for (const slot of Object.keys(R.SLOTS)) { const h = rezept(slots(m)[`${i}_${slot}`]); if (h && amTisch(t).some(p => wortKonflikt(p, h))) n++; } }
     hinweis(n ? `Gespeichert. ${n} geplante Gerichte passen nicht mehr für alle, bitte in der Woche tauschen.` : 'Listen gespeichert'); },
   rezept: () => { leseEntwurf(); const e = entwurf, z = e.zutaten.map(([k, g]) => ({ k, g: zahl(g) })).filter(x => x.k); if (!z.length || z.some(x => !(x.g > 0))) return hinweis('Jede Zutat braucht eine Menge in Gramm'); const id = e.id || 'eigen-' + Date.now().toString(36);
