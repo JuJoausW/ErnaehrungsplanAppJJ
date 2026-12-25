@@ -67,7 +67,7 @@ export const rezeptText = (r, lm) => [r.name, r.wuerz || '', ...r.zutaten.map(([
 const zufall = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
 // Wochenvorschlag: ohne Wiederholung, Lieblingsgerichte bevorzugt, Abendessen mit 1–2x Fisch und höchstens 3x Fleisch
-export function wochenVorschlag(woche, seed, rezepte, fav, vorwoche = [], lm = LEBENSMITTEL) {
+export function wochenVorschlag(woche, seed, rezepte, fav, vorwoche = [], lm = LEBENSMITTEL, maxFisch = 2) {
   const rnd = zufall(woche + '#' + seed), slots = {}, tag = Array(7).fill(0);
   const ballast = r => naehr(r.zutaten, lm).b;
   for (const art of ['abend', 'snack']) {
@@ -76,7 +76,7 @@ export function wochenVorschlag(woche, seed, rezepte, fav, vorwoche = [], lm = L
       .sort((a, b) => a.p - b.p || (a.r.id < b.r.id ? -1 : 1)).map(x => x.r);
     let wahl = [];
     if (art === 'abend') {
-      const grenze = { fisch: 2, fleisch: 3, veg: 7 }, n = { fisch: 0, fleisch: 0, veg: 0 };
+      const grenze = { fisch: maxFisch, fleisch: 3, veg: 7 }, n = { fisch: 0, fleisch: 0, veg: 0 };
       const fisch = topf.find(r => r.typ === 'fisch'); if (fisch) { wahl.push(fisch); n.fisch++; }
       for (const r of topf) if (wahl.length < 7 && !wahl.includes(r) && n[r.typ] < grenze[r.typ]) { wahl.push(r); n[r.typ]++; }
       for (const r of topf) if (wahl.length < 7 && !wahl.includes(r)) wahl.push(r);
