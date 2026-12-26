@@ -1,6 +1,6 @@
 // Netz zuerst (damit Updates sofort ankommen), ohne Netz aus dem Zwischenspeicher
-const C = 'essensplan-15';
-const DATEIEN = ['./', 'index.html', 'config.js', 'css/stil.css', 'js/app.js', 'js/daten.js', 'js/rechnen.js', 'js/speicher.js', 'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js', 'fonts/bricolage.woff2', 'icons/icon-192.png', 'manifest.webmanifest'];
+const C = 'essensplan-16';
+const DATEIEN = ['./', 'index.html', 'config.js', 'css/stil.css', 'js/app.js', 'js/daten.js', 'js/rechnen.js', 'js/speicher.js', 'js/scan.js', 'firebase/firebase-app.js', 'firebase/firebase-auth.js', 'firebase/firebase-firestore.js', 'fonts/bricolage.woff2', 'icons/icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(DATEIEN))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('essensplan-') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

@@ -1,3 +1,4 @@
+import * as Scan from './scan.js';
 import { GRUPPEN, FRUEHSTUECK } from './daten.js';
 import * as R from './rechnen.js';
 import { docs, status, cloud, start, setze, dokument, anmelden, abmelden } from './speicher.js';
@@ -51,8 +52,12 @@ const frei = (p, t) => Math.min(rest(p, t) - 300, person(p).frei ?? Math.round(r
 const EXTRA = [['e', 'Eiweiß'], ['kh', 'Kohlenhydrate'], ['f', 'Fett'], ['b', 'Ballaststoffe']];
 const gegessen = (p, t) => Object.entries(docs['gegessen-' + R.montag(t)]?.[p]?.[t] || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);
 const gegessenNW = (p, t) => gegessen(p, t).reduce((s, [, x]) => R.plus(s, x), R.nullNW());
-const eintragOk = x => typeof x?.name === 'string' && !!x.name.trim() && istZahl(x.kcal) && x.kcal > 0 && x.kcal <= 5000 && EXTRA.every(([k]) => x[k] === undefined || istZahl(x[k]) && x[k] <= 500);
-const eintragRein = x => ({ name: x.name.trim().slice(0, 80), kcal: x.kcal, ...Object.fromEntries(EXTRA.filter(([k]) => x[k] !== undefined).map(([k]) => [k, x[k]])) });
+// Zuletzt gegessen: eigene Einträge zuerst, dann die der anderen Person, jeder Name nur einmal
+const zuletzt = p => { const da = new Set(), l = q => Object.keys(docs).filter(k => k.startsWith('gegessen-')).flatMap(k => Object.entries(docs[k]?.[q] || {}).flatMap(([t, e]) => Object.entries(e || {}).map(([id, x]) => [t + id, x]))).sort((a, b) => a[0] < b[0] ? 1 : -1).map(x => x[1]);
+  return [p, ...R.PERSONEN.filter(q => q !== p)].flatMap(l).filter(x => { const n = x.name.toLowerCase(); return !da.has(n) && da.add(n); }).slice(0, 6); };
+const REST_NW = R.NW.map(n => n[0]).filter(k => k !== 'kcal');
+const eintragOk = x => typeof x?.name === 'string' && !!x.name.trim() && istZahl(x.kcal) && x.kcal > 0 && x.kcal <= 5000 && REST_NW.every(k => x[k] === undefined || istZahl(x[k]) && x[k] <= 500) && (x.k === undefined || /^[\w-]{1,80}$/.test(x.k) && istZahl(x.g) && x.g > 0 && x.g <= 3000);
+const eintragRein = x => ({ name: x.name.trim().slice(0, 80), kcal: x.kcal, ...Object.fromEntries(REST_NW.filter(k => x[k] !== undefined).map(k => [k, x[k]])), ...(x.k ? { k: x.k, g: x.g } : {}) });
 // Wer isst mit? '' = alles, 'frueh' = nur Frühstück, 'weg' = gar nicht
 const DA = { '': 'Isst mit', frueh: 'Nur Frühstück', weg: 'Ganz weg' };
 const da = (p, t) => { const m = R.montag(t), v = docs['woche-' + m]?.da?.[`${R.tageZwischen(m, t)}_${p}`]; return DA[v] ? v : ''; };
@@ -151,7 +156,7 @@ function sHeute(t = heute()) {
   const n = tagesNW(t), istHeute = t === heute();
   const ausser = p => { const l = gegessen(p, t), k = gegessenNW(p, t).kcal, fr = frei(p, t), ueber = k - fr;
     const stand = da(p, t) || fr <= 0 ? '' : !l.length ? `Frei für Ungeplantes, z. B. Mittagessen: ${de(fr)} kcal` : ueber > 0 ? `${de(k)} kcal außerdem gegessen, ${de(ueber)} mehr als eingeplant` : `Noch frei: ${de(-ueber)} von ${de(fr)} kcal`;
-    return `${stand ? `<p class="klein leise zahl">${stand}</p>` : ''}${l.length ? `<ul class="gegessen">${l.map(([id, x]) => `<li><button data-a="gegessen" data-p="${p}" data-t="${t}" data-id="${esc(id)}" aria-label="${esc(x.name)}, ${de(x.kcal)} kcal, ändern"><span class="fuell">${esc(x.name)}</span><span class="zahl">${de(x.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}<button class="text klein" data-a="gegessen" data-p="${p}" data-t="${t}">Außerdem gegessen eintragen</button>`; };
+    return `${stand ? `<p class="klein leise zahl">${stand}</p>` : ''}${l.length ? `<ul class="gegessen">${l.map(([id, x]) => `<li><button data-a="gegessen" data-p="${p}" data-t="${t}" data-id="${esc(id)}" aria-label="${esc(x.name)}, ${de(x.kcal)} kcal, ändern"><span class="fuell">${esc(x.name)}${x.g ? ` <span class="leise klein">${de(x.g)} g</span>` : ''}</span><span class="zahl">${de(x.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}<button class="text klein" data-a="gegessen" data-p="${p}" data-t="${t}">Außerdem gegessen eintragen</button>`; };
   const bil = R.PERSONEN.map(p => { if (da(p, t)) return `<div class="person"><h3>${name(p)}</h3><p>${da(p, t) === 'weg' ? 'Isst an diesem Tag nicht mit.' : `Nur Frühstück: ${de(fruehNW(p).kcal)} kcal, ${de(fruehNW(p).b)} g Ballaststoffe.`}${gegessen(p, t).length ? ` Zusammen eingetragen: ${de(n[p].kcal)} kcal.` : ''}</p>${ausser(p)}</div>`; const z = ziel(p, t), P = person(p); return `<div class="person"><h3><span>${name(p)}</span>${P.sport ? `<button class="text klein" style="min-height:0" data-a="sport" data-p="${p}" data-t="${t}">${sportKcal(p, t) ? `Sport: ${de(sportKcal(p, t))} kcal` : 'Sport eintragen'}</button>` : ''}</h3>
     ${balken('Kalorien', n[p].kcal, z, 'kcal', 'tuch2')}${balken('Ballaststoffe', n[p].b, 30, 'g', 'ballast')}${balken('Eiweiß', n[p].e, z * 0.2 / 4, 'g', 'eiweiss')}${ausser(p)}</div>`; }).join('');
   const zeile = slot => posten(t, slot).map(x => { const q = x.q, ti = postenTitel(x, slot, t); return q ? `<a class="mahl" href="#/rezept/${encodeURIComponent(q.r.id)}/${t}/${x.s}">${teller(schnitt(q))}<span class="fuell"><span class="leise klein">${ti}, ${q.r.min} Min.${q.n > x.esser.length ? `, ${q.n} Portionen` : ''}</span><h3>${esc(q.r.name)}</h3><span class="klein zahl">${x.esser.map(p => `${name(p)} ${de(q.pro[p].kcal)} kcal`).join(', ')}; Ballaststoffe ${x.esser.map(p => `${de(q.pro[p].b)} g`).join(' und ')}</span></span></a>` : `<a class="mahl" href="#/woche/${R.montag(t)}"><span class="fuell"><span class="leise klein">${ti}</span><h3>${x.esser.length ? 'Nichts geplant' : 'Niemand isst mit'}</h3></span></a>`; }).join('');
@@ -164,7 +169,7 @@ function sHeute(t = heute()) {
       ${['snack', 'abend'].map(zeile).join('')}
       <p class="leise klein">Die Zahl im Teller ist der Durchschnitt pro Person in kcal.</p></section>
     <section class="karte"><h2>Kalorien und Nährwerte</h2><div class="stapel">${bil}</div>
-      <details><summary>Alle Nährwerte des Tages</summary>${nwTabelle((beimFrueh(t).length ? beimFrueh(t) : R.PERSONEN).map(p => [person(p).name, n[p]]))}${R.PERSONEN.some(p => gegessen(p, t).length) ? '<p class="klein leise">Bei „Außerdem gegessen“ zählt nur, was ihr eingetragen habt. Zucker, gesättigte Fette und Salz fehlen dort.</p>' : ''}</details></section>`, 'zwei');
+      <details><summary>Alle Nährwerte des Tages</summary>${nwTabelle((beimFrueh(t).length ? beimFrueh(t) : R.PERSONEN).map(p => [person(p).name, n[p]]))}${R.PERSONEN.some(p => gegessen(p, t).length) ? '<p class="klein leise">Bei „Außerdem gegessen“ zählt nur, was dort bekannt ist. Bei frei eingetragenem Essen fehlen Zucker, gesättigte Fette und Salz.</p>' : ''}</details></section>`, 'zwei');
 }
 function sWoche(m = R.montag(heute())) {
   if (!/^\d{4}-\d\d-\d\d$/.test(m)) m = heute(); m = R.montag(m);
@@ -325,8 +330,25 @@ app.addEventListener('focusout', () => setTimeout(() => { if (offen && !tippt())
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !tippt()) zeichne(); });
 
 // ---------- Aktionen ----------
-const zeigeDialog = h => { dlg.innerHTML = h; dlg.showModal(); };
+const zeigeDialog = h => { Scan.stopp(); dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
+dlg.addEventListener('close', () => { if (!dlg.open) Scan.stopp(); });
 const kopf = t => `<div class="zeile"><h2 class="fuell">${t}</h2><button class="text" data-a="zu">Schließen</button></div>`;
+const neueId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e3);
+const lmInfo = k => { const f = lm()[k]; return !f ? 'Mit Lebensmittel und Menge rechnet die App die Werte aus.' : `${de(f.w[0])} kcal je 100 g${f.u ? `, 1 ${esc(f.u[0])} sind ${de(f.u[1])} g` : ''}${/^ean-/.test(k) ? ` <button type="button" class="text klein" data-a="lmWerte" data-k="${esc(k)}">Werte ändern</button>` : ''}`; };
+const komma = n => n === null || n === undefined ? '' : String(n).replace('.', ',');
+// Lebensmittel und Menge füllen Kalorien und Nährwerte aus
+function rechneEintrag(f, neuGewaehlt) {
+  const x = lm()[f.k.value], g = zahl(f.g.value); if (neuGewaehlt) { $('#lminfo').innerHTML = lmInfo(f.k.value); if (x) f.elements.name.value = x.name; }
+  if (!x) return; const n = g > 0 ? R.naehr([[f.k.value, g]], lm()) : null; f.kcal.value = n ? Math.round(n.kcal) : ''; for (const [k] of EXTRA) f.elements[k].value = n ? komma(Math.round(n[k] * 10) / 10) : '';
+}
+const zeigeProdukt = (key, x, z, titel, text) => zeigeDialog(`${kopf(titel)}<form class="stapel" data-form="produkt" data-k="${esc(key)}" data-p="${z.p}" data-t="${z.t}" data-id="${esc(z.id || '')}"><p>${text}</p><label class="feld">Name<input name="name" required maxlength="60" autocomplete="off" value="${esc(x.name)}"></label><h3>Werte je 100 g</h3><div class="felder">${R.NW.map(([k, n, e], i) => `<label class="feld">${n} (${e})<input name="${k}" inputmode="decimal" autocomplete="off" value="${komma(x.w[i])}" ${['kcal', 'e', 'kh', 'f'].includes(k) ? 'required' : ''}></label>`).join('')}</div><div class="zeile"><button class="knopf voll">Übernehmen</button><button type="button" class="text" data-a="gegessen" data-p="${z.p}" data-t="${z.t}" data-id="${esc(z.id || '')}">Zurück</button></div></form>`);
+async function sucheProdukt(code, z) {
+  const key = 'ean-' + code; if (docs.lebensmittel?.[key]) return A.gegessen({ ...z, k: key });
+  zeigeDialog(`${kopf('Barcode scannen')}<p id="suchlauf" role="status">Produkt ${code} wird gesucht …</p>`); const hier = $('#suchlauf');
+  let x, fehler = false; try { x = await Scan.produkt(code); } catch { fehler = true; } if (!hier.isConnected || !dlg.open) return;
+  const leer = { name: '', w: R.NW.map(() => null) };
+  zeigeProdukt(key, x || leer, z, x ? 'Produkt gefunden' : fehler ? 'Suche nicht möglich' : 'Produkt nicht gefunden', x ? `Vergleiche die Werte kurz mit der Packung, sie stammen von Freiwilligen.${x.w[6] === null ? ' Ballaststoffe sind nicht bekannt.' : ''} Nummer: ${code}` : `${fehler ? 'Open Food Facts ist gerade nicht erreichbar.' : 'Das Produkt fehlt bei Open Food Facts oder hat keine Angaben.'} Trage die Werte von der Packung ein, dann kennt die App es beim nächsten Mal. Gelesene Nummer: ${code}`);
+}
 let tausch = null;
 // Beim Ersatzgericht zählt nur, wer es isst, sonst alle am Tisch
 const tauschListe = () => { const [slot, alt] = tausch.s.split('_'), tisch = amTisch(tausch.t), x = alt && posten(tausch.t, slot).find(y => y.s === tausch.s); return vorschlagbar(x ? x.esser : tisch.length ? tisch : R.PERSONEN, !!alt).filter(r => r.art === slot); };
@@ -351,8 +373,22 @@ const A = {
   einplanen: d => { const r = rezept(d.id); zeigeDialog(`${kopf('Wann soll es das geben?')}<ul class="liste">${[...Array(14).keys()].map(i => { const t = R.plusTage(heute(), i); return `<li><button class="mahl" data-a="einplanenJa" data-id="${esc(d.id)}" data-t="${t}" data-s="${r.art}"><span class="fuell"><h3>${datum(t, { weekday: 'long', day: 'numeric', month: 'long' })}</h3><span class="klein leise">${(q => q ? 'statt ' + esc(q.r.name) : 'noch frei')(posten(t, r.art)[0].q)}</span></span></button></li>`; }).join('')}</ul>`); },
   einplanenJa: d => { dlg.close(); setzeSlot(d.t, d.s, d.id); if (portionenLokal[d.id] > 2) setzePortionen(d.t, d.s, d.id, portionenLokal[d.id]); hinweis('Eingeplant für ' + datum(d.t)); },
   sport: d => zeigeDialog(`${kopf('Sport am ' + datum(d.t))}<form class="stapel" data-form="sport" data-p="${d.p}" data-t="${d.t}"><p>Übernimm die Trainingskalorien aus deiner Sport-App. ${de(person(d.p).sportanteil)} % davon kommen auf das Tagesziel, weil Uhren den Verbrauch oft überschätzen.</p><label class="feld">Kalorien<input name="k" inputmode="numeric" value="${sportKcal(d.p, d.t) || ''}"></label><div><button class="knopf voll">Sport speichern</button></div></form>`),
-  gegessen: d => { const x = gegessen(d.p, d.t).find(([id]) => id === d.id)?.[1] || {}, w = k => x[k] === undefined ? '' : String(x[k]).replace('.', ',');
-    zeigeDialog(`${kopf('Außerdem gegessen')}<form class="stapel" data-form="gegessen" data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id || '')}"><p>${name(d.p)}, ${datum(d.t, { weekday: 'long', day: 'numeric', month: 'long' })}. Alles, was nicht im Plan steht, z. B. Mittagessen oder Kuchen.</p><label class="feld">Was?<input name="name" required maxlength="80" autocomplete="off" value="${esc(x.name || '')}"></label><label class="feld">Kalorien (kcal)<input name="kcal" inputmode="decimal" required autocomplete="off" value="${w('kcal')}"></label><details ${EXTRA.some(([k]) => x[k] !== undefined) ? 'open' : ''}><summary>Nährwerte, wenn bekannt</summary><div class="felder">${EXTRA.map(([k, n]) => `<label class="feld">${n} (g)<input name="${k}" inputmode="decimal" autocomplete="off" value="${w(k)}"></label>`).join('')}</div></details><div class="zeile"><button class="knopf voll">Speichern</button>${x.name ? `<button type="button" class="knopf rot" data-a="gegessenWeg" data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id)}">Löschen</button>` : ''}</div></form>`); },
+  gegessen: d => { const x = gegessen(d.p, d.t).find(([id]) => id === d.id)?.[1] || {}, w = k => x[k] === undefined ? '' : String(x[k]).replace('.', ','), neu = !x.name, k0 = d.k || (lm()[x.k] ? x.k : ''), alt = neu && !d.k ? zuletzt(d.p) : [], z = `data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id || '')}"`;
+    zeigeDialog(`${kopf('Außerdem gegessen')}<form class="stapel" data-form="gegessen" ${z}><p>${name(d.p)}, ${datum(d.t, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      ${alt.length ? `<div><h3>Zuletzt gegessen</h3><p class="klein leise">Antippen trägt es noch einmal ein.</p><ul class="gegessen">${alt.map((y, i) => `<li><button type="button" data-a="nochmal" ${z} data-i="${i}"><span class="fuell">${esc(y.name)}${y.g ? ` <span class="leise klein">${de(y.g)} g</span>` : ''}</span><span class="zahl">${de(y.kcal)} kcal</span></button></li>`).join('')}</ul></div><h3>Neu eintragen</h3>` : ''}
+      <button type="button" class="knopf" data-a="scannen" ${z}>Barcode scannen</button>
+      <div class="eintrag"><label class="feld">Lebensmittel<select name="k">${lmOptionen(k0, 'Ohne Lebensmittel')}</select></label><label class="feld">Menge (g)<input name="g" inputmode="decimal" autocomplete="off" value="${k0 === x.k ? w('g') : ''}"></label></div>
+      <p class="klein leise" id="lminfo">${lmInfo(k0)}</p>
+      <label class="feld">Was?<input name="name" required maxlength="80" autocomplete="off" value="${esc(d.k ? lm()[d.k]?.name || '' : x.name || '')}"></label><label class="feld">Kalorien (kcal)<input name="kcal" inputmode="decimal" required autocomplete="off" value="${d.k ? '' : w('kcal')}"></label><details ${!d.k && EXTRA.some(([k]) => x[k] !== undefined) ? 'open' : ''}><summary>Nährwerte, wenn bekannt</summary><div class="felder">${EXTRA.map(([k, n]) => `<label class="feld">${n} (g)<input name="${k}" inputmode="decimal" autocomplete="off" value="${d.k ? '' : w(k)}"></label>`).join('')}</div></details><div class="zeile"><button class="knopf voll">Speichern</button>${neu ? '' : `<button type="button" class="knopf rot" data-a="gegessenWeg" ${z}>Löschen</button>`}</div></form>`);
+    if (d.k) dlg.querySelector('[name=g]').focus(); },
+  nochmal: d => { const x = zuletzt(d.p)[+d.i]; if (!x) return; dlg.close(); setze('gegessen-' + R.montag(d.t), [d.p, d.t, neueId()], eintragRein(x)); fertig(); hinweis(`${x.name} eingetragen`); },
+  scannen: d => { const z = `data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id || '')}"`;
+    zeigeDialog(`${kopf('Barcode scannen')}<div class="stapel"><video id="kamera" class="kamera" muted playsinline aria-label="Kamerabild"></video><p id="scantext" role="status">Kamera wird gestartet …</p><form class="eintrag" data-form="ean" ${z}><label class="feld">Oder Nummer unter dem Strichcode<input name="ean" inputmode="numeric" autocomplete="off" required></label><button class="knopf voll">Suchen</button></form><div class="zeile"><button class="knopf" data-a="scanFoto" ${z}>Foto vom Barcode</button><button class="text" data-a="gegessen" ${z}>Zurück</button></div><p class="klein leise">Die Nährwerte kommen von <a href="https://de.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>. Übertragen wird nur die Nummer, das Kamerabild bleibt auf dem Gerät.</p></div>`);
+    const v = $('#kamera'), sag = t => { if (v.isConnected) $('#scantext').textContent = t; };
+    v.addEventListener('playing', () => sag('Halte den Strichcode mit etwas Abstand waagerecht ins Bild.'), { once: true });
+    Scan.kamera(v, c => sucheProdukt(c, d)).catch(e => { if (!v.isConnected) return; Scan.stopp(); v.hidden = true; sag(e.name === 'NotAllowedError' ? 'Die Kamera ist nicht freigegeben. Erlaube sie in den Einstellungen des Browsers oder tippe die Nummer ein.' : e.name === 'NotFoundError' ? 'Hier gibt es keine Kamera. Tippe die Nummer ein.' : 'Die Kamera lässt sich nicht starten. Mach ein Foto oder tippe die Nummer ein.'); }); },
+  scanFoto: d => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { if (!i.files[0]) return; hinweis('Foto wird gelesen …'); try { const c = await Scan.foto(i.files[0]); if (c) sucheProdukt(c, d); else hinweis('Kein Strichcode erkannt. Geh näher heran oder tippe die Nummer ein.'); } catch { hinweis('Das Foto lässt sich nicht lesen'); } }; i.click(); },
+  lmWerte: d => { const f = dlg.querySelector('form'), x = lm()[d.k]; if (x) zeigeProdukt(d.k, { name: x.name, w: x.w }, { ...f.dataset }, 'Werte ändern', 'Frühere Einträge bleiben, wie sie sind.'); },
   gegessenWeg: d => { dlg.close(); setze('gegessen-' + R.montag(d.t), [d.p, d.t, d.id], undefined); fertig(); hinweis('Eintrag gelöscht'); },
   anpassen: d => { const p = d.p; setze('einstellungen', ['personen', p, 'anpassungAm'], heute()); if (+d.d) { setze('einstellungen', ['personen', p, 'anpassung'], (person(p).anpassung || 0) + +d.d); hinweis('Tagesziel geändert'); } },
   gewichtWeg: d => { setze('gewicht', [d.p, d.t], undefined); hinweis('Eintrag gelöscht'); },
@@ -418,9 +454,15 @@ const F = {
   wiegen: (f, d) => { const e = R.PERSONEN.filter(p => d.get(p)).map(p => [p, zahl(d.get(p))]); if (!e.length || e.some(x => !kgOk(x[1]))) return hinweis('Trage ein Gewicht zwischen 30 und 300 kg ein'); e.forEach(([p, k]) => setze('gewicht', [p, heute()], k)); fertig(); hinweis('Gewicht gespeichert'); },
   gewicht: (f, d) => { const k = zahl(d.get('kg')); if (!kgOk(k)) return hinweis('Trage ein Gewicht zwischen 30 und 300 kg ein'); setze('gewicht', [f.dataset.p, d.get('t')], k); fertig(); hinweis('Gewicht gespeichert'); },
   sport: (f, d) => { const k = Math.round(zahl(d.get('k') || 0)); if (!(k >= 0 && k <= 6000)) return hinweis('Trage Kalorien zwischen 0 und 6.000 ein'); dlg.close(); setze('sport', [f.dataset.p, f.dataset.t], k || undefined); fertig(); hinweis('Sport gespeichert'); },
-  gegessen: (f, d) => { const { p, t, id } = f.dataset, x = { name: d.get('name').trim(), kcal: Math.round(zahl(d.get('kcal'))) }; for (const [k] of EXTRA) if (d.get(k).trim()) x[k] = zahl(d.get(k));
+  gegessen: (f, d) => { const { p, t, id } = f.dataset, x = { name: d.get('name').trim(), kcal: Math.round(zahl(d.get('kcal'))) }, k = d.get('k'), g = zahl(d.get('g')), l = lm()[k];
+    if (l && !(g > 0 && g <= 3000)) return hinweis('Trage eine Menge zwischen 1 und 3.000 g ein');
+    if (l) { const n = R.naehr([[k, g]], lm()); for (const m of REST_NW) x[m] = Math.round(n[m] * 100) / 100; Object.assign(x, { k, g }); }
+    for (const [m] of EXTRA) if (d.get(m).trim()) x[m] = zahl(d.get(m)); else delete x[m];
     if (!x.name) return hinweis('Trage ein, was es war'); if (!(x.kcal > 0 && x.kcal <= 5000)) return hinweis('Trage Kalorien zwischen 1 und 5.000 ein'); if (!eintragOk(x)) return hinweis('Nährwerte bitte zwischen 0 und 500 g');
-    dlg.close(); setze('gegessen-' + R.montag(t), [p, t, id || Date.now().toString(36) + Math.floor(Math.random() * 1e3)], eintragRein(x)); fertig(); hinweis('Eingetragen'); },
+    dlg.close(); setze('gegessen-' + R.montag(t), [p, t, id || neueId()], eintragRein(x)); fertig(); hinweis('Eingetragen'); },
+  ean: (f, d) => { const c = Scan.rein(d.get('ean')); if (!c) return hinweis('Die Nummer stimmt nicht. Sie hat 8 oder 13 Ziffern.'); sucheProdukt(c, { ...f.dataset }); },
+  produkt: (f, d) => { const w = R.NW.map(([k]) => zahl(d.get(k) || 0)); if (w.some((n, i) => !(n >= 0 && n <= (i ? 100 : 950)))) return hinweis('Ein Wert ist ungültig. Je 100 g sind höchstens 950 kcal und 100 g möglich.'); const { k, p, t, id } = f.dataset;
+    setze('lebensmittel', [k], { name: d.get('name').trim(), gruppe: lm()[k]?.gruppe || 'Sonstiges', w }); A.gegessen({ p, t, id, k }); },
   frueh: (f, d) => { const o = {}; for (const [k, v] of d) if (k[0] !== '_') { const g = zahl(v || 0); if (!(g >= 0 && g <= 2000)) return hinweis('Eine Menge ist ungültig'); if (g) o[k] = g; } const g = zahl(d.get('_g')); if (d.get('_neu') && g > 0) o[d.get('_neu')] = g; setze('einstellungen', ['fruehstueck', f.dataset.p], o); fertig(); hinweis('Frühstück gespeichert'); },
   extra: (f, d) => { const t = d.get('t').trim(); if (!t) return; setze('einkauf-' + f.dataset.m, ['extra', Date.now().toString(36) + Math.floor(Math.random() * 1e3)], t); fertig(); app.querySelector('[name=t]')?.focus(); },
   person: (f, d) => { const p = f.dataset.p, o = { ...(einst().personen?.[p] || {}), geschlecht: STANDARD[p].geschlecht, name: d.get('name').trim() || STANDARD[p].name, modus: d.get('modus'), sport: !!d.get('sport'), keinFisch: !!d.get('keinFisch'), pal: +d.get('pal') };
@@ -437,7 +479,7 @@ const F = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.({ ...b.dataset }); else if (e.target === dlg) dlg.close(); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); f.removeAttribute('data-schmutz'); F[f.dataset.form](f, new FormData(f)); });
-document.addEventListener('input', e => { if (e.target.id === 'suche') { flt.q = e.target.value; $('#rezeptliste').innerHTML = rezeptListe(); return; } const f = e.target.closest('#app form[data-form]'); if (f && f.dataset.form !== 'login') f.dataset.schmutz = ''; });
+document.addEventListener('input', e => { const g = e.target.closest('form[data-form=gegessen]'); if (g && ['k', 'g'].includes(e.target.name)) return rechneEintrag(g, e.target.name === 'k'); if (e.target.id === 'suche') { flt.q = e.target.value; $('#rezeptliste').innerHTML = rezeptListe(); return; } const f = e.target.closest('#app form[data-form]'); if (f && f.dataset.form !== 'login') f.dataset.schmutz = ''; });
 document.addEventListener('change', e => { const c = e.target; if (c.matches('[data-wahl]')) { c.checked ? auswahl.add(c.dataset.wahl) : auswahl.delete(c.dataset.wahl); $('#wahlzahl').textContent = `${auswahl.size} ausgewählt`; $('#wahlweg').disabled = !auswahl.size; return; }
   if (c.matches('select[data-wer]')) { const m = R.montag(c.dataset.t); setze(wochenId(m), ['da', `${R.tageZwischen(m, c.dataset.t)}_${c.dataset.wer}`], c.value || undefined); c.blur(); zeichne(); return hinweis('Mengen und Einkaufsliste angepasst'); }
   if (c.matches('input[data-k]')) return setze('einkauf-' + c.dataset.m, ['ok', c.dataset.k], c.checked || undefined);

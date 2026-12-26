@@ -57,6 +57,7 @@ nav a[aria-current]{color:var(--aktion);font-weight:700}
 
 .gegessen button{display:flex;gap:.75rem;align-items:center;width:100%;min-height:44px;padding:.3rem 0;border:0;border-top:1px solid var(--rand);background:none;text-align:left;cursor:pointer}.gegessen .fuell{flex:1;min-width:0}.gegessen button:hover .fuell{text-decoration:underline;text-underline-offset:3px}
 .gegessen{margin-top:.4rem}
+.kamera{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;background:var(--spur);display:block}
 
 .mahl{display:flex;gap:.9rem;align-items:center;text-decoration:none;padding:.75rem 0}
 .mahl+.mahl,.liste>li+li{border-top:1px solid var(--rand)}
