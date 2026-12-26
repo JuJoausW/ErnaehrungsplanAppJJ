@@ -54,15 +54,21 @@ export function portion(r, soll, lm, mehr = 1) {
 
 // Wörter, die ein anderes Lebensmittel nur zufällig enthalten: Butternut-Kürbis ist keine Butter
 const SCHEINTREFFER = ['butternut'];
+// Umlaute angleichen, damit „Walnuss“ auch „Walnüsse“ findet
+const glatt = s => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
+// Mehrzahl findet auch die Einzahl: Gurken → Salatgurke, Zwiebeln → Zwiebel, Walnüsse → Walnuss
+const formen = w => [w, ...(w.length > 4 && w.endsWith('n') ? [w.slice(0, -1)] : []), ...(w.endsWith('sse') ? [w.slice(0, -1)] : [])];
 export function verboten(text, regeln = AUSSCHLUESSE) {
-  let t = text.toLowerCase();
+  const t = glatt(text).replace(/\bohne [a-z]+/g, ''); // „ohne Zwiebel“ ist kein Treffer
   for (const r of regeln) {
-    let u = t; for (const a of r.ausser || []) u = u.replaceAll(a.toLowerCase(), '');
-    const w = r.wort.toLowerCase();
-    for (const x of SCHEINTREFFER) if (x !== w && x.includes(w)) u = u.replaceAll(x, '');
-    // sehr kurze Wörter nur am Wortanfang, sonst träfe „ente“ auch „Kuchenteig“
-    const i = w.length <= 4 ? u.search(new RegExp('(^|[^a-zäöüß])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : u.indexOf(w);
-    if (i >= 0) return r.wort;
+    let u = t; for (const a of r.ausser || []) u = u.replaceAll(glatt(a), '');
+    const g = glatt(r.wort);
+    for (const x of SCHEINTREFFER) if (x !== g && x.includes(g)) u = u.replaceAll(x, '');
+    for (const w of formen(g)) {
+      // sehr kurze Wörter nur am Wortanfang, sonst träfe „ente“ auch „Kuchenteig“
+      const i = w.length <= 4 ? u.search(new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : u.indexOf(w);
+      if (i >= 0) return r.wort;
+    }
   }
   return null;
 }
