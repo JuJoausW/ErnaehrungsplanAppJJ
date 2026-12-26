@@ -46,14 +46,30 @@ export async function foto(datei) {
   try { const b = new Image(); b.src = u; await b.decode(); for (const teil of [1, .6, .35]) for (const [, max, auf] of WEGE.slice(0, 2)) { const c = await lies(b, b.naturalWidth, b.naturalHeight, [teil, max, auf]); if (c) return c; } return null; } finally { URL.revokeObjectURL(u); }
 }
 const NAEHR = ['energy-kcal', 'proteins', 'carbohydrates', 'sugars', 'fat', 'saturated-fat', 'fiber', 'salt'];
-// Liefert { name, w } (w je 100 g, null = unbekannt) oder null, wenn das Produkt fehlt
-export async function produkt(code) {
-  const r = await fetch(`https://world.openfoodfacts.org/api/v3.6/product/${code}.json?fields=product_name,product_name_de,brands,nutrition`, { signal: AbortSignal.timeout?.(12000) });
-  if (r.status === 404) return null; if (!r.ok) throw Error('Dienst');
-  const p = (await r.json()).product, a = p?.nutrition?.aggregated_set, n = a && (!a.per || /^100/.test(a.per)) ? a.nutrients || {} : {};
-  const name = String(p?.product_name_de || p?.product_name || '').trim(), marke = String(p?.brands || '').split(',')[0].trim();
-  if (!name && !Object.keys(n).length) return null;
-  const wert = k => { const x = n[k]; return x && x.source !== 'estimate' && Number.isFinite(+x.value) && +x.value >= 0 ? Math.round(+x.value * 100) / 100 : null; }, w = NAEHR.map(wert);
+// Beide Abfragewege auf { p, wert(k) } bringen; Schätzungen des Dienstes zählen als unbekannt
+const zahlOk = v => v !== undefined && v !== null && v !== '' && Number.isFinite(+v) && +v >= 0 ? Math.round(+v * 100) / 100 : null;
+const DIENST = [
+  ['v3.6', 'nutrition', p => { const a = p.nutrition?.aggregated_set, n = a && (!a.per || /^100/.test(a.per)) ? a.nutrients || {} : {}; return k => n[k]?.source === 'estimate' ? null : zahlOk(n[k]?.value); }],
+  ['v2', 'nutriments', p => k => zahlOk(p.nutriments?.[k + '_100g'])],
+];
+async function frage(code, [weg, feld, leser]) {
+  const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 9000);
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/${weg}/product/${code}.json?fields=product_name,product_name_de,brands,${feld}`, { signal: ab.signal, credentials: 'omit' });
+    if (r.status === 404) return null; if (!r.ok) throw Error('Dienst ' + r.status);
+    const p = (await r.json()).product; return p ? { p, wert: leser(p) } : null;
+  } finally { clearTimeout(uhr); }
+}
+// Liefert { name, w } (w je 100 g, null = unbekannt) oder null, wenn das Produkt fehlt. Der Dienst hat öfter kurze Aussetzer: bis zu fünf Versuche.
+export async function produkt(code, weiter = () => true) {
+  let x, fehler;
+  for (let n = 0; n < 5; n++) {
+    if (n) await new Promise(r => setTimeout(r, 500 * n)); if (!weiter()) throw Error('Abgebrochen');
+    try { x = await frage(code, DIENST[n % 2]); fehler = null; break; } catch (e) { fehler = e; if (navigator.onLine === false) break; }
+  }
+  if (fehler) throw fehler; if (!x) return null;
+  const { p, wert } = x, w = NAEHR.map(wert), name = String(p.product_name_de || p.product_name || '').trim(), marke = String(p.brands || '').split(',')[0].trim();
   if (w[0] === null) { const kj = wert('energy-kj') ?? wert('energy'); if (kj !== null) w[0] = Math.round(kj / 4.184); }
+  if (!name && w.every(v => v === null)) return null;
   return { name: (marke && !name.toLowerCase().includes(marke.toLowerCase()) ? `${marke} ${name}` : name).trim().slice(0, 60), w };
 }

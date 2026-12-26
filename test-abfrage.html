@@ -1,0 +1,4 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test</title><pre id="o">läuft</pre><script type="module">
+const { produkt } = await import('./js/scan.js?x=17');const a=[],C=['4008400404127','4311501043271','96385075'];
+for(const c of C)for(const w of ['v3.6','v2']){const t=performance.now();let s;try{const r=await fetch(`https://world.openfoodfacts.org/api/${w}/product/${c}.json?fields=product_name`,{credentials:'omit',cache:'no-store'});s=r.status}catch(e){s=e.message}a.push(c+' '+w+' '+s+' '+Math.round(performance.now()-t)+'ms');o.textContent=a.join('\n')}
+for(const c of C){const t=performance.now();let s;try{s=JSON.stringify(await produkt(c))}catch(e){s='FEHLER '+e.message}a.push(c+' '+s+' '+Math.round(performance.now()-t)+'ms');o.textContent=a.join('\n')}o.textContent+='\nfertig';</script>
