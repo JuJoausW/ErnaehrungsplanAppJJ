@@ -398,7 +398,7 @@ function zeichne() {
       app.innerHTML = inhalt + `<nav aria-label="Hauptnavigation">${Object.entries(NAV).map(([n, t]) => `<a href="#/${n}" ${n === akt ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon[n]}</svg>${t}</a>`).join('')}</nav>`;
       [...app.querySelectorAll('details')].forEach((d, i) => { if (auf[i] !== undefined) d.open = auf[i]; });
       scrollTo(0, neu ? 0 : y); if (fid) document.getElementById(fid)?.focus();
-      letzte = location.hash; offen = false; document.body.classList.toggle('kocht', k === 'kochen'); K.wachHalten(k === 'kochen', () => { const w = $('#wach'); if (w) w.textContent = 'Der Bildschirm bleibt an'; });
+      letzte = location.hash; offen = false; const kocht = !!app.querySelector('.kochseite'); document.body.classList.toggle('kocht', kocht); K.wachHalten(kocht, () => { const w = $('#wach'); if (w) w.textContent = 'Der Bildschirm bleibt an'; });
     } while (nochmal);
   } finally { zeichnet = false; }
 }

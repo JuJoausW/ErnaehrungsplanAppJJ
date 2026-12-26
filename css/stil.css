@@ -140,7 +140,7 @@ dialog .mahl{width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .mit-timer main{padding-bottom:calc(13rem + env(safe-area-inset-bottom))}
 
 @media(min-width:900px){
- body.kocht{padding-left:0}.kocht main{margin-left:auto;margin-right:auto}#timer,.kocht #timer{bottom:1.5rem}.kocht.mit-timer .weiter{bottom:6rem}
+ body.app.kocht{padding-left:0}.kocht main{margin-left:auto;margin-right:auto}#timer,.kocht #timer{bottom:1.5rem}.kocht.mit-timer .weiter{bottom:6rem}
  nav{inset:0 auto 0 0;width:6.5rem;flex-direction:column;justify-content:flex-start;gap:.4rem;border:0;border-right:1px solid var(--rand);padding:1.2rem .5rem}
  nav a{flex:none;padding:.7rem 0;font-size:.88rem}
  body.app{padding-left:6.5rem}
