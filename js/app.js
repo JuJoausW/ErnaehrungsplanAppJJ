@@ -47,6 +47,12 @@ const ziel = (p, t) => Math.round(R.basisZiel(person(p), gewichte(p)) + (person(
 // Kalorien, die für nicht geplantes Essen (z. B. Mittagessen) frei bleiben; ohne Eintrag 36 % vom Rest nach dem Frühstück
 const rest = (p, t) => Math.max(400, ziel(p, t) - fruehNW(p).kcal);
 const frei = (p, t) => Math.min(rest(p, t) - 300, person(p).frei ?? Math.round(rest(p, t) * 0.036) * 10);
+// Ungeplantes Essen: Wochendokument gegessen-<Montag> → Person → Tag → Einträge
+const EXTRA = [['e', 'Eiweiß'], ['kh', 'Kohlenhydrate'], ['f', 'Fett'], ['b', 'Ballaststoffe']];
+const gegessen = (p, t) => Object.entries(docs['gegessen-' + R.montag(t)]?.[p]?.[t] || {}).sort((a, b) => a[0] < b[0] ? -1 : 1);
+const gegessenNW = (p, t) => gegessen(p, t).reduce((s, [, x]) => R.plus(s, x), R.nullNW());
+const eintragOk = x => typeof x?.name === 'string' && !!x.name.trim() && istZahl(x.kcal) && x.kcal > 0 && x.kcal <= 5000 && EXTRA.every(([k]) => x[k] === undefined || istZahl(x[k]) && x[k] <= 500);
+const eintragRein = x => ({ name: x.name.trim().slice(0, 80), kcal: x.kcal, ...Object.fromEntries(EXTRA.filter(([k]) => x[k] !== undefined).map(([k]) => [k, x[k]])) });
 // Wer isst mit? '' = alles, 'frueh' = nur Frühstück, 'weg' = gar nicht
 const DA = { '': 'Isst mit', frueh: 'Nur Frühstück', weg: 'Ganz weg' };
 const da = (p, t) => { const m = R.montag(t), v = docs['woche-' + m]?.da?.[`${R.tageZwischen(m, t)}_${p}`]; return DA[v] ? v : ''; };
@@ -103,7 +109,7 @@ function sichereErsatz(m) {
     setze(wochenId(m), ['slots', k], topf[h % topf.length].id);
   }
 }
-const tagesNW = t => Object.fromEntries(R.PERSONEN.map(p => [p, Object.keys(R.SLOTS).flatMap(x => posten(t, x)).reduce((s, x) => x.q ? R.plus(s, x.q.pro[p]) : s, da(p, t) === 'weg' ? R.nullNW() : fruehNW(p))]));
+const tagesNW = t => Object.fromEntries(R.PERSONEN.map(p => [p, Object.keys(R.SLOTS).flatMap(x => posten(t, x)).reduce((s, x) => x.q ? R.plus(s, x.q.pro[p]) : s, R.plus(gegessenNW(p, t), da(p, t) === 'weg' ? R.nullNW() : fruehNW(p)))]));
 
 // ---------- Bausteine ----------
 const teller = (n, k = '', unten = '') => {
@@ -143,8 +149,11 @@ function sHeute(t = heute()) {
   if (!/^\d{4}-\d\d-\d\d$/.test(t)) t = heute();
   sichereWoche(R.montag(t));
   const n = tagesNW(t), istHeute = t === heute();
-  const bil = R.PERSONEN.map(p => { if (da(p, t)) return `<div class="person"><h3>${name(p)}</h3><p>${da(p, t) === 'weg' ? 'Isst an diesem Tag nicht mit.' : `Nur Frühstück: ${de(n[p].kcal)} kcal, ${de(n[p].b)} g Ballaststoffe.`}</p></div>`; const z = ziel(p, t), P = person(p); return `<div class="person"><h3><span>${name(p)}</span>${P.sport ? `<button class="text klein" style="min-height:0" data-a="sport" data-p="${p}" data-t="${t}">${sportKcal(p, t) ? `Sport: ${de(sportKcal(p, t))} kcal` : 'Sport eintragen'}</button>` : ''}</h3>
-    ${balken('Kalorien', n[p].kcal, z, 'kcal', 'tuch2')}${frei(p, t) > 0 ? `<p class="klein leise zahl">Frei für Ungeplantes, z. B. Mittagessen: ${de(frei(p, t))} kcal</p>` : ''}${balken('Ballaststoffe', n[p].b, 30, 'g', 'ballast')}${balken('Eiweiß', n[p].e, z * 0.2 / 4, 'g', 'eiweiss')}</div>`; }).join('');
+  const ausser = p => { const l = gegessen(p, t), k = gegessenNW(p, t).kcal, fr = frei(p, t), ueber = k - fr;
+    const stand = da(p, t) || fr <= 0 ? '' : !l.length ? `Frei für Ungeplantes, z. B. Mittagessen: ${de(fr)} kcal` : ueber > 0 ? `${de(k)} kcal außerdem gegessen, ${de(ueber)} mehr als eingeplant` : `Noch frei: ${de(-ueber)} von ${de(fr)} kcal`;
+    return `${stand ? `<p class="klein leise zahl">${stand}</p>` : ''}${l.length ? `<ul class="gegessen">${l.map(([id, x]) => `<li><button data-a="gegessen" data-p="${p}" data-t="${t}" data-id="${esc(id)}" aria-label="${esc(x.name)}, ${de(x.kcal)} kcal, ändern"><span class="fuell">${esc(x.name)}</span><span class="zahl">${de(x.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}<button class="text klein" data-a="gegessen" data-p="${p}" data-t="${t}">Außerdem gegessen eintragen</button>`; };
+  const bil = R.PERSONEN.map(p => { if (da(p, t)) return `<div class="person"><h3>${name(p)}</h3><p>${da(p, t) === 'weg' ? 'Isst an diesem Tag nicht mit.' : `Nur Frühstück: ${de(fruehNW(p).kcal)} kcal, ${de(fruehNW(p).b)} g Ballaststoffe.`}${gegessen(p, t).length ? ` Zusammen eingetragen: ${de(n[p].kcal)} kcal.` : ''}</p>${ausser(p)}</div>`; const z = ziel(p, t), P = person(p); return `<div class="person"><h3><span>${name(p)}</span>${P.sport ? `<button class="text klein" style="min-height:0" data-a="sport" data-p="${p}" data-t="${t}">${sportKcal(p, t) ? `Sport: ${de(sportKcal(p, t))} kcal` : 'Sport eintragen'}</button>` : ''}</h3>
+    ${balken('Kalorien', n[p].kcal, z, 'kcal', 'tuch2')}${balken('Ballaststoffe', n[p].b, 30, 'g', 'ballast')}${balken('Eiweiß', n[p].e, z * 0.2 / 4, 'g', 'eiweiss')}${ausser(p)}</div>`; }).join('');
   const zeile = slot => posten(t, slot).map(x => { const q = x.q, ti = postenTitel(x, slot, t); return q ? `<a class="mahl" href="#/rezept/${encodeURIComponent(q.r.id)}/${t}/${x.s}">${teller(schnitt(q))}<span class="fuell"><span class="leise klein">${ti}, ${q.r.min} Min.${q.n > x.esser.length ? `, ${q.n} Portionen` : ''}</span><h3>${esc(q.r.name)}</h3><span class="klein zahl">${x.esser.map(p => `${name(p)} ${de(q.pro[p].kcal)} kcal`).join(', ')}; Ballaststoffe ${x.esser.map(p => `${de(q.pro[p].b)} g`).join(' und ')}</span></span></a>` : `<a class="mahl" href="#/woche/${R.montag(t)}"><span class="fuell"><span class="leise klein">${ti}</span><h3>${x.esser.length ? 'Nichts geplant' : 'Niemand isst mit'}</h3></span></a>`; }).join('');
   return seite(istHeute ? 'Heute' : datum(t, { weekday: 'long' }), datum(t, istHeute ? { weekday: 'long', day: 'numeric', month: 'long' } : undefined),
     `<a class="knopf rund" href="#/heute/${R.plusTage(t, -1)}" aria-label="Vorheriger Tag">${pfeil()}</a><a class="knopf rund" href="#/heute/${R.plusTage(t, 1)}" aria-label="Nächster Tag">${pfeil(1)}</a>`,
@@ -154,8 +163,8 @@ function sHeute(t = heute()) {
       ${beimFrueh(t).length ? `<a class="mahl" href="#/fruehstueck">${teller(beimFrueh(t).reduce((s, p) => R.plus(s, fruehNW(p), 1 / beimFrueh(t).length), R.nullNW()))}<span class="fuell"><span class="leise klein">Frühstück</span><h3>${fruehListe('frau').length + fruehListe('mann').length ? 'Euer Standardfrühstück' : 'Frühstück eintragen'}</h3><span class="klein zahl">${beimFrueh(t).map(p => `${name(p)} ${de(fruehNW(p).kcal)} kcal`).join(', ')}</span></span></a>` : ''}
       ${['snack', 'abend'].map(zeile).join('')}
       <p class="leise klein">Die Zahl im Teller ist der Durchschnitt pro Person in kcal.</p></section>
-    <section class="karte"><h2>Geplant für den Tag</h2><div class="stapel">${bil}</div>
-      <details><summary>Alle Nährwerte des Tages</summary>${nwTabelle((beimFrueh(t).length ? beimFrueh(t) : R.PERSONEN).map(p => [person(p).name, n[p]]))}</details></section>`, 'zwei');
+    <section class="karte"><h2>Kalorien und Nährwerte</h2><div class="stapel">${bil}</div>
+      <details><summary>Alle Nährwerte des Tages</summary>${nwTabelle((beimFrueh(t).length ? beimFrueh(t) : R.PERSONEN).map(p => [person(p).name, n[p]]))}${R.PERSONEN.some(p => gegessen(p, t).length) ? '<p class="klein leise">Bei „Außerdem gegessen“ zählt nur, was ihr eingetragen habt. Zucker, gesättigte Fette und Salz fehlen dort.</p>' : ''}</details></section>`, 'zwei');
 }
 function sWoche(m = R.montag(heute())) {
   if (!/^\d{4}-\d\d-\d\d$/.test(m)) m = heute(); m = R.montag(m);
@@ -163,7 +172,7 @@ function sWoche(m = R.montag(heute())) {
   const vorbei = m < R.montag(heute()), leer = !Object.keys(slots(m)).length;
   return seite(m === R.montag(heute()) ? 'Diese Woche' : 'Woche', `${datum(m)} bis ${datum(R.plusTage(m, 6))}`,
     `<a class="knopf rund" href="#/woche/${R.plusTage(m, -7)}" aria-label="Vorherige Woche">${pfeil()}</a><a class="knopf rund" href="#/woche/${R.plusTage(m, 7)}" aria-label="Nächste Woche">${pfeil(1)}</a>${vorbei ? '' : `<button class="knopf" data-a="neueWoche" data-m="${m}">Neu vorschlagen</button>`}`,
-    leer ? `<p class="karte">${vorbei ? 'Für diese Woche gibt es keinen Plan.' : 'Der Plan wird geladen, sobald die Verbindung steht.'}</p>` : `<div class="woche">${TAGE.map((tn, i) => { const t = R.plusTage(m, i), n = tagesNW(t); return `<section class="karte tag ${t === heute() ? 'heute' : ''}"><a href="#/heute/${t}" style="text-decoration:none"><h2 style="margin:0">${tn}, ${datum(t)}</h2><p class="klein leise zahl" style="padding-bottom:.6rem">${R.PERSONEN.map(p => da(p, t) === 'weg' ? `${name(p)} ist nicht da` : `${name(p)} ${de(n[p].kcal)} kcal, ${de(n[p].b)} g Ballaststoffe`).join('<br>')}</p></a>${werIsst(t)}
+    leer ? `<p class="karte">${vorbei ? 'Für diese Woche gibt es keinen Plan.' : 'Der Plan wird geladen, sobald die Verbindung steht.'}</p>` : `<div class="woche">${TAGE.map((tn, i) => { const t = R.plusTage(m, i), n = tagesNW(t); return `<section class="karte tag ${t === heute() ? 'heute' : ''}"><a href="#/heute/${t}" style="text-decoration:none"><h2 style="margin:0">${tn}, ${datum(t)}</h2><p class="klein leise zahl" style="padding-bottom:.6rem">${R.PERSONEN.map(p => da(p, t) === 'weg' && !gegessen(p, t).length ? `${name(p)} ist nicht da` : `${name(p)} ${de(n[p].kcal)} kcal, ${de(n[p].b)} g Ballaststoffe`).join('<br>')}</p></a>${werIsst(t)}
     ${['snack', 'abend'].flatMap(b => posten(t, b).map(x => ({ ...x, b }))).map(({ s, q, esser, b }) => { const ti = postenTitel({ esser }, b, t); return `<div class="slot">${q ? teller(schnitt(q)) : ''}<a href="${q ? `#/rezept/${encodeURIComponent(q.r.id)}/${t}/${s}` : `#/heute/${t}`}"><small>${ti}${q && q.n > esser.length ? `, ${q.n} Portionen` : ''}</small>${q ? esc(q.r.name) : esser.length ? 'Nichts geplant' : 'Niemand isst mit'}</a><button class="text" data-a="tauschen" data-t="${t}" data-s="${s}" aria-label="${ti} am ${tn} tauschen">Tauschen</button></div>`; }).join('')}</section>`; }).join('')}</div>`);
 }
 let auswahl = null; // Mehrfachauswahl in der Rezeptübersicht: Set mit Rezept-IDs
@@ -342,6 +351,9 @@ const A = {
   einplanen: d => { const r = rezept(d.id); zeigeDialog(`${kopf('Wann soll es das geben?')}<ul class="liste">${[...Array(14).keys()].map(i => { const t = R.plusTage(heute(), i); return `<li><button class="mahl" data-a="einplanenJa" data-id="${esc(d.id)}" data-t="${t}" data-s="${r.art}"><span class="fuell"><h3>${datum(t, { weekday: 'long', day: 'numeric', month: 'long' })}</h3><span class="klein leise">${(q => q ? 'statt ' + esc(q.r.name) : 'noch frei')(posten(t, r.art)[0].q)}</span></span></button></li>`; }).join('')}</ul>`); },
   einplanenJa: d => { dlg.close(); setzeSlot(d.t, d.s, d.id); if (portionenLokal[d.id] > 2) setzePortionen(d.t, d.s, d.id, portionenLokal[d.id]); hinweis('Eingeplant für ' + datum(d.t)); },
   sport: d => zeigeDialog(`${kopf('Sport am ' + datum(d.t))}<form class="stapel" data-form="sport" data-p="${d.p}" data-t="${d.t}"><p>Übernimm die Trainingskalorien aus deiner Sport-App. ${de(person(d.p).sportanteil)} % davon kommen auf das Tagesziel, weil Uhren den Verbrauch oft überschätzen.</p><label class="feld">Kalorien<input name="k" inputmode="numeric" value="${sportKcal(d.p, d.t) || ''}"></label><div><button class="knopf voll">Sport speichern</button></div></form>`),
+  gegessen: d => { const x = gegessen(d.p, d.t).find(([id]) => id === d.id)?.[1] || {}, w = k => x[k] === undefined ? '' : String(x[k]).replace('.', ',');
+    zeigeDialog(`${kopf('Außerdem gegessen')}<form class="stapel" data-form="gegessen" data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id || '')}"><p>${name(d.p)}, ${datum(d.t, { weekday: 'long', day: 'numeric', month: 'long' })}. Alles, was nicht im Plan steht, z. B. Mittagessen oder Kuchen.</p><label class="feld">Was?<input name="name" required maxlength="80" autocomplete="off" value="${esc(x.name || '')}"></label><label class="feld">Kalorien (kcal)<input name="kcal" inputmode="decimal" required autocomplete="off" value="${w('kcal')}"></label><details ${EXTRA.some(([k]) => x[k] !== undefined) ? 'open' : ''}><summary>Nährwerte, wenn bekannt</summary><div class="felder">${EXTRA.map(([k, n]) => `<label class="feld">${n} (g)<input name="${k}" inputmode="decimal" autocomplete="off" value="${w(k)}"></label>`).join('')}</div></details><div class="zeile"><button class="knopf voll">Speichern</button>${x.name ? `<button type="button" class="knopf rot" data-a="gegessenWeg" data-p="${d.p}" data-t="${d.t}" data-id="${esc(d.id)}">Löschen</button>` : ''}</div></form>`); },
+  gegessenWeg: d => { dlg.close(); setze('gegessen-' + R.montag(d.t), [d.p, d.t, d.id], undefined); fertig(); hinweis('Eintrag gelöscht'); },
   anpassen: d => { const p = d.p; setze('einstellungen', ['personen', p, 'anpassungAm'], heute()); if (+d.d) { setze('einstellungen', ['personen', p, 'anpassung'], (person(p).anpassung || 0) + +d.d); hinweis('Tagesziel geändert'); } },
   gewichtWeg: d => { setze('gewicht', [d.p, d.t], undefined); hinweis('Eintrag gelöscht'); },
   auswahl: () => { auswahl = auswahl ? null : new Set(); zeichne(); },
@@ -378,6 +390,9 @@ export function importiere(j) {
     return [k, { id: k, name: String(r.name), art: ART[r.art] ? r.art : 'abend', typ: r.typ, min: +r.min || 30, zutaten: z.map(x => ({ k: x.k, g: x.g })), wuerz: String(r.wuerz || ''), schritte: (r.schritte || []).map(String), tipp: String(r.tipp || ''), roh: !!r.roh }]; });
   for (const p of R.PERSONEN) for (const [t, kg] of Object.entries(d.gewicht?.[p] || {})) if (!/^\d{4}-\d\d-\d\d$/.test(t) || !istZahl(kg)) throw Error('Ein Gewichtseintrag ist ungültig.');
   for (const l of [d.einstellungen?.ausschluss, ...Object.values(d.einstellungen?.ausschlussPerson || {})]) if (l && !l.every(r => typeof r?.wort === 'string' && r.wort)) throw Error('Die Ausschlussliste ist ungültig.');
+  const extra = Object.entries(d).filter(([k]) => /^gegessen-\d{4}-\d\d-\d\d$/.test(k)).flatMap(([, w]) => R.PERSONEN.flatMap(p => Object.entries(w?.[p] || {}).flatMap(([t, l]) => Object.entries(l || {}).map(([id, x]) => [p, t, id, x]))));
+  for (const [, t, id, x] of extra) if (!/^\d{4}-\d\d-\d\d$/.test(t) || !idOk(id) || !eintragOk(x)) throw Error('Ein Eintrag unter „Außerdem gegessen“ ist ungültig.');
+  for (const [p, t, id, x] of extra) setze('gegessen-' + R.montag(t), [p, t, id], eintragRein(x));
   for (const [k, f] of Object.entries(neuLm)) setze('lebensmittel', [k], { name: String(f.name), gruppe: String(f.gruppe || 'Sonstiges'), w: f.w, ...(f.u ? { u: f.u } : {}) });
   for (const [k, r] of rz) setze('rezepte', [k], r);
   for (const p of R.PERSONEN) {
@@ -403,6 +418,9 @@ const F = {
   wiegen: (f, d) => { const e = R.PERSONEN.filter(p => d.get(p)).map(p => [p, zahl(d.get(p))]); if (!e.length || e.some(x => !kgOk(x[1]))) return hinweis('Trage ein Gewicht zwischen 30 und 300 kg ein'); e.forEach(([p, k]) => setze('gewicht', [p, heute()], k)); fertig(); hinweis('Gewicht gespeichert'); },
   gewicht: (f, d) => { const k = zahl(d.get('kg')); if (!kgOk(k)) return hinweis('Trage ein Gewicht zwischen 30 und 300 kg ein'); setze('gewicht', [f.dataset.p, d.get('t')], k); fertig(); hinweis('Gewicht gespeichert'); },
   sport: (f, d) => { const k = Math.round(zahl(d.get('k') || 0)); if (!(k >= 0 && k <= 6000)) return hinweis('Trage Kalorien zwischen 0 und 6.000 ein'); dlg.close(); setze('sport', [f.dataset.p, f.dataset.t], k || undefined); fertig(); hinweis('Sport gespeichert'); },
+  gegessen: (f, d) => { const { p, t, id } = f.dataset, x = { name: d.get('name').trim(), kcal: Math.round(zahl(d.get('kcal'))) }; for (const [k] of EXTRA) if (d.get(k).trim()) x[k] = zahl(d.get(k));
+    if (!x.name) return hinweis('Trage ein, was es war'); if (!(x.kcal > 0 && x.kcal <= 5000)) return hinweis('Trage Kalorien zwischen 1 und 5.000 ein'); if (!eintragOk(x)) return hinweis('Nährwerte bitte zwischen 0 und 500 g');
+    dlg.close(); setze('gegessen-' + R.montag(t), [p, t, id || Date.now().toString(36) + Math.floor(Math.random() * 1e3)], eintragRein(x)); fertig(); hinweis('Eingetragen'); },
   frueh: (f, d) => { const o = {}; for (const [k, v] of d) if (k[0] !== '_') { const g = zahl(v || 0); if (!(g >= 0 && g <= 2000)) return hinweis('Eine Menge ist ungültig'); if (g) o[k] = g; } const g = zahl(d.get('_g')); if (d.get('_neu') && g > 0) o[d.get('_neu')] = g; setze('einstellungen', ['fruehstueck', f.dataset.p], o); fertig(); hinweis('Frühstück gespeichert'); },
   extra: (f, d) => { const t = d.get('t').trim(); if (!t) return; setze('einkauf-' + f.dataset.m, ['extra', Date.now().toString(36) + Math.floor(Math.random() * 1e3)], t); fertig(); app.querySelector('[name=t]')?.focus(); },
   person: (f, d) => { const p = f.dataset.p, o = { ...(einst().personen?.[p] || {}), geschlecht: STANDARD[p].geschlecht, name: d.get('name').trim() || STANDARD[p].name, modus: d.get('modus'), sport: !!d.get('sport'), keinFisch: !!d.get('keinFisch'), pal: +d.get('pal') };
