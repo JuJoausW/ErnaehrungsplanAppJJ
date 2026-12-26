@@ -127,7 +127,20 @@ dialog .mahl{width:100%;background:none;border:0;text-align:left;cursor:pointer}
 .verlauf{width:100%;height:auto;display:block}
 .anmeldung{max-width:25rem;margin:12vh auto;padding:1rem}
 
+/* Bewertung, Kochansicht, Timer */
+.noten{display:grid;gap:.6rem}.noten>div{display:grid;grid-template-columns:4.2rem minmax(0,1fr);gap:.6rem;align-items:center}.noten button{font-size:.9rem;line-height:1.15;min-height:44px}
+.rest .fuell{flex:1 1 12rem}
+.kocht nav{display:none}.kochseite{max-width:46rem}.kochkarte{align-content:start;min-height:46vh}.kochkarte .gross{font-size:1.55rem;line-height:1.4;max-width:34ch}.kochkarte .haken{font-size:1.1rem}
+.ablage li+li{border-top:1px solid var(--rand)}.ablage .zahl{text-align:right}
+.fortschritt{height:8px;border-radius:4px;background:var(--spur);overflow:hidden}.fortschritt i{display:block;height:100%;background:var(--tuch2);border-radius:4px}
+.weiter{display:flex;gap:.75rem;position:sticky;bottom:calc(.75rem + env(safe-area-inset-bottom));z-index:3}.weiter .knopf{flex:1;min-height:60px;font-size:1.15rem;background:var(--porzellan)}.weiter .knopf.voll{flex:2;background:var(--aktion)}
+#timer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(5rem + env(safe-area-inset-bottom));z-index:8;width:min(30rem,calc(100vw - 1.5rem));display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem}.kocht #timer{bottom:calc(5.6rem + env(safe-area-inset-bottom))}
+.timer{display:flex;flex-wrap:wrap;gap:.1rem .6rem;align-items:center;background:var(--tinte);color:var(--grund);border-radius:14px;padding:.4rem .5rem .4rem .9rem}.timer .fuell{flex:1 0 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}.timer strong{flex:1;font-size:1.2rem;white-space:nowrap}
+.timer button{border:1.5px solid currentColor;background:none;border-radius:10px;min-height:44px;padding:0 .7rem;font-weight:650;white-space:nowrap;cursor:pointer}.timer.fertig{background:var(--fett);color:#fff}
+.mit-timer main{padding-bottom:calc(13rem + env(safe-area-inset-bottom))}
+
 @media(min-width:900px){
+ body.kocht{padding-left:0}.kocht main{margin-left:auto;margin-right:auto}#timer,.kocht #timer{bottom:1.5rem}.kocht.mit-timer .weiter{bottom:6rem}
  nav{inset:0 auto 0 0;width:6.5rem;flex-direction:column;justify-content:flex-start;gap:.4rem;border:0;border-right:1px solid var(--rand);padding:1.2rem .5rem}
  nav a{flex:none;padding:.7rem 0;font-size:.88rem}
  body.app{padding-left:6.5rem}

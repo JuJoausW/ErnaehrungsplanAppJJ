@@ -82,7 +82,7 @@ export function wochenVorschlag(woche, seed, rezepte, fav, vorwoche = [], lm = L
   const ballast = r => naehr(r.zutaten, lm).b;
   for (const art of ['abend', 'snack']) {
     const topf = rezepte.filter(r => r.art === art)
-      .map(r => ({ r, p: rnd() * (fav[r.id] ? 0.45 : 1) + (vorwoche.includes(r.id) ? 1 : 0) }))
+      .map(r => ({ r, p: rnd() * (typeof fav === 'function' ? fav(r.id) : fav[r.id] ? 0.45 : 1) + (Array.isArray(vorwoche) ? +vorwoche.includes(r.id) : vorwoche[r.id] || 0) }))
       .sort((a, b) => a.p - b.p || (a.r.id < b.r.id ? -1 : 1)).map(x => x.r);
     let wahl = [];
     if (art === 'abend') {
