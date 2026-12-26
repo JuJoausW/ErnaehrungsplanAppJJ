@@ -1,0 +1,2 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test</title><pre id="o">läuft</pre><script type="module">
+import { produkt } from './js/scan.js';const a=[];for(const c of ['3017620422003','4000521006112','96385075','2999999999991'])try{a.push(c+' '+JSON.stringify(await produkt(c)))}catch(e){a.push(c+' FEHLER '+e.name+' '+e.message)}o.textContent=a.join('\n')+'\nfertig';</script>
