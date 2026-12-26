@@ -52,11 +52,14 @@ export function portion(r, soll, lm, mehr = 1) {
   return { zutaten, gesamt, pro, anteil, mehr, skala: f };
 }
 
+// Wörter, die ein anderes Lebensmittel nur zufällig enthalten: Butternut-Kürbis ist keine Butter
+const SCHEINTREFFER = ['butternut'];
 export function verboten(text, regeln = AUSSCHLUESSE) {
   let t = text.toLowerCase();
   for (const r of regeln) {
     let u = t; for (const a of r.ausser || []) u = u.replaceAll(a.toLowerCase(), '');
     const w = r.wort.toLowerCase();
+    for (const x of SCHEINTREFFER) if (x !== w && x.includes(w)) u = u.replaceAll(x, '');
     // sehr kurze Wörter nur am Wortanfang, sonst träfe „ente“ auch „Kuchenteig“
     const i = w.length <= 4 ? u.search(new RegExp('(^|[^a-zäöüß])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) : u.indexOf(w);
     if (i >= 0) return r.wort;
