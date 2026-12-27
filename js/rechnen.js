@@ -5,7 +5,7 @@ export const NW = [
   ['f', 'Fett', 'g', 0], ['gf', 'davon gesättigt', 'g', 1], ['b', 'Ballaststoffe', 'g', 1], ['s', 'Salz', 'g', 1],
 ];
 // snack2 gibt es nur an Tagen mit leichtem Abendessen
-export const SLOTS = { abend: 0.75, snack: 0.25, snack2: 0.25 };
+export const SLOTS = { abend: 0.75, snack: 0.25, snack2: 0.25, beilage: 0.1 }; // Beilagen behalten ihre Menge, der Anteil teilt sie nur auf
 export const PERSONEN = ['frau', 'mann'];
 const TAG = 864e5;
 
