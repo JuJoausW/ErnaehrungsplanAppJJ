@@ -4,7 +4,8 @@ export const NW = [
   ['kcal', 'Kalorien', 'kcal', 0], ['e', 'Eiweiß', 'g', 0], ['kh', 'Kohlenhydrate', 'g', 0], ['z', 'davon Zucker', 'g', 0],
   ['f', 'Fett', 'g', 0], ['gf', 'davon gesättigt', 'g', 1], ['b', 'Ballaststoffe', 'g', 1], ['s', 'Salz', 'g', 1],
 ];
-export const SLOTS = { abend: 0.75, snack: 0.25 };
+// snack2 gibt es nur an Tagen mit leichtem Abendessen
+export const SLOTS = { abend: 0.75, snack: 0.25, snack2: 0.25 };
 export const PERSONEN = ['frau', 'mann'];
 const TAG = 864e5;
 
@@ -45,7 +46,8 @@ const stufe = (g, f) => {
 // mehr: Vielfaches der Menge, wenn über die Esser hinaus gekocht wird (Vorrat, Gäste)
 export function portion(r, soll, lm, mehr = 1) {
   const basis = naehr(r.zutaten, lm).kcal || 1, summe = soll.frau + soll.mann;
-  const f = Math.min(1.8, Math.max(0.2, summe / basis)) * mehr;
+  // Leichte Gerichte bleiben bei der Menge im Rezept, statt auf den Bedarf hochgerechnet zu werden
+  const f = (r.leicht ? PERSONEN.filter(p => soll[p] > 0).length / 2 : Math.min(1.8, Math.max(0.2, summe / basis))) * mehr;
   const zutaten = r.zutaten.map(([k, g]) => [k, stufe(g * f, lm[k])]);
   const gesamt = naehr(zutaten, lm), pro = {}, anteil = {};
   for (const p of PERSONEN) { anteil[p] = soll[p] / summe; pro[p] = plus(nullNW(), gesamt, anteil[p] / mehr); }
